@@ -9,7 +9,7 @@ from aiogram.filters import CommandStart
 from aiogram.types import KeyboardButton, Message, ReplyKeyboardMarkup, WebAppInfo
 
 BOT_TOKEN = os.environ["9065153023:AAFSnUQTDuA7lANXqFkmlyuO3Iqc_SJTrsc"]     # @BotFather bergan token
-WEBAPP_URL = os.environ["WEBAPP_URL"]   # index.html joylashgan HTTPS manzil
+WEBAPP_URL = os.environ[" https://futaa7-art.github.io/calcflow-bott/"]   # index.html joylashgan HTTPS manzil
 
 dp = Dispatcher()
 
