@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>CalcFlow Mini App</title>
+    <!-- Telegram WebApp SDK (safe to include in standard browsers as well) -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        /* Tap feedback, Telegram theme overrides, and clean scrollbars */
+        :root {
+            --tg-bg: #f1f5f9;
+            --tg-secondary-bg: #ffffff;
+            --tg-text: #0f172a;
+            --tg-hint: #64748b;
+            --tg-accent: #4f46e5;
+        }
+        html.dark {
+            --tg-bg: #020617;
+            --tg-secondary-bg: #0f172a;
+            --tg-text: #f8fafc;
+            --tg-hint: #94a3b8;
+            --tg-accent: #6366f1;
+        }
+        /* Telegram Mini App layout: stable height + safe areas */
+        body.tg {
+            min-height: var(--tg-viewport-stable-height, 100vh);
+            align-items: flex-start;
+            overscroll-behavior: none;
+            padding-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 8px);
+            padding-bottom: calc(var(--tg-safe-area-inset-bottom, 0px) + 8px);
+            padding-left: 8px;
+            padding-right: 8px;
+        }
+        .calc-btn {
+            touch-action: manipulation;
+            transition: transform 0.1s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.15s ease, box-shadow 0.15s ease;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .calc-btn:active {
+            transform: scale(0.94);
+        }
+        .history-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .history-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .history-scroll::-webkit-scrollbar-thumb {
+            background-color: rgba(156, 163, 175, 0.4);
+            border-radius: 9999px;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen flex items-center justify-center p-3 sm:p-6 transition-colors duration-300 font-sans">
+
+    <!-- Main App Container -->
+    <main class="w-full max-w-5xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-3xl shadow-2xl border border-slate-200/80 dark:border-slate-800/80 overflow-hidden flex flex-col lg:flex-row transition-all duration-300">
+
+        <!-- Left / Primary Calculator Section -->
+        <section class="flex-1 p-4 sm:p-6 flex flex-col gap-4">
+
+            <!-- Header Bar: Brand, Telegram Status, Mode Toggle, Theme Toggle -->
+            <header class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/25">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="font-bold text-base sm:text-lg leading-tight tracking-tight">CalcFlow Mini App</h1>
+                            <span id="tg-env-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                Browser
+                            </span>
+                        </div>
+                        <p id="mode-indicator" class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Standard Mode</p>
+                    </div>
+                </div>
+
+                <!-- Controls -->
+                <div class="flex items-center gap-1.5 sm:gap-2">
+                    <!-- Scientific Mode Toggle -->
+                    <button id="sci-toggle" type="button" title="Toggle Scientific Mode"
+                        class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer">
+                        Scientific
+                    </button>
+
+                    <!-- Degree/Radian Toggle (Visible in Scientific Mode) -->
+                    <button id="angle-toggle" type="button" title="Switch Degrees/Radians"
+                        class="hidden px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 transition-colors cursor-pointer">
+                        DEG
+                    </button>
+
+                    <!-- Theme Toggle -->
+                    <button id="theme-toggle" type="button" aria-label="Toggle Dark/Light Theme"
+                        class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer">
+                        <svg id="sun-icon" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+                        <svg id="moon-icon" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Display Screen -->
+            <div class="bg-slate-100/90 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-end min-h-[120px] sm:min-h-[136px] text-right shadow-inner overflow-hidden">
+                <div id="expression-display" class="text-sm sm:text-base font-mono text-slate-500 dark:text-slate-400 min-h-[24px] overflow-x-auto no-scrollbar whitespace-nowrap"></div>
+                <div id="main-display" class="text-3xl sm:text-5xl font-mono font-semibold tracking-tight text-slate-900 dark:text-white overflow-x-auto no-scrollbar whitespace-nowrap mt-1">0</div>
+                <div id="status-badge" class="hidden text-xs font-medium mt-1.5"></div>
+            </div>
+
+            <!-- Scientific Keypad (Collapsible) -->
+            <div id="scientific-panel" class="hidden grid grid-cols-5 gap-2 sm:gap-2.5">
+                <button type="button" data-action="func" data-value="sin(" class="calc-btn py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-50/80 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/50">sin</button>
+                <button type="button" data-action="func" data-value="cos(" class="calc-btn py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-50/80 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/50">cos</button>
+                <button type="button" data-action="func" data-value="tan(" class="calc-btn py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-50/80 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/50">tan</button>
+                <button type="button" data-action="input" data-value="(" class="calc-btn py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold bg-slate-200/70 hover:bg-slate-300/70 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">(</button>
+                <button type="button" data-action="input" data-value=")" class="calc-btn py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold bg-slate-200/70 hover:bg-slate-300/70 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">)</button>
+
+                <button type="button" data-action="func" data-value="log(" class="calc-btn py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-50/80 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/50">log</button>
+                <button type="button" data-action="func" data-value="ln(" class="calc-btn py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-50/80 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/50">ln</button>
+                <button type="button" data-action="func" data-value="sqrt(" class="calc-btn py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-50/80 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/50">√</button>
+                <button type="button" data-action="input" data-value="^" class="calc-btn py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold bg-slate-200/70 hover:bg-slate-300/70 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">xʸ</button>
+                <button type="button" data-action="input" data-value="!" class="calc-btn py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold bg-slate-200/70 hover:bg-slate-300/70 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">n!</button>
+
+                <button type="button" data-action="const" data-value="π" class="calc-btn py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold bg-slate-200/70 hover:bg-slate-300/70 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">π</button>
+                <button type="button" data-action="const" data-value="e" class="calc-btn py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold bg-slate-200/70 hover:bg-slate-300/70 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">e</button>
+                <button type="button" data-action="square" class="calc-btn py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold bg-slate-200/70 hover:bg-slate-300/70 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">x²</button>
+                <button type="button" data-action="reciprocal" class="calc-btn py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold bg-slate-200/70 hover:bg-slate-300/70 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">1/x</button>
+                <button type="button" data-action="func" data-value="abs(" class="calc-btn py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold bg-slate-200/70 hover:bg-slate-300/70 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">|x|</button>
+            </div>
+
+            <!-- Standard Keypad Grid -->
+            <div class="grid grid-cols-4 gap-2.5 sm:gap-3">
+                <!-- Row 1 -->
+                <button type="button" data-action="clear" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-base sm:text-lg font-semibold bg-rose-100 hover:bg-rose-200 dark:bg-rose-500/20 dark:hover:bg-rose-500/30 text-rose-600 dark:text-rose-400">AC</button>
+                <button type="button" data-action="backspace" aria-label="Backspace" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-base sm:text-lg font-semibold bg-slate-200/80 hover:bg-slate-300/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><line x1="18" x2="12" y1="9" y2="15"/><line x1="12" x2="18" y1="9" y2="15"/></svg>
+                </button>
+                <button type="button" data-action="percent" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-base sm:text-lg font-semibold bg-slate-200/80 hover:bg-slate-300/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">%</button>
+                <button type="button" data-action="operator" data-value="÷" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-xl font-semibold bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-500/25 dark:hover:bg-indigo-500/35 text-indigo-700 dark:text-indigo-300">÷</button>
+
+                <!-- Row 2 -->
+                <button type="button" data-action="input" data-value="7" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-lg sm:text-xl font-medium bg-slate-50 hover:bg-slate-200/70 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 border border-slate-200/60 dark:border-slate-700/50">7</button>
+                <button type="button" data-action="input" data-value="8" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-lg sm:text-xl font-medium bg-slate-50 hover:bg-slate-200/70 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 border border-slate-200/60 dark:border-slate-700/50">8</button>
+                <button type="button" data-action="input" data-value="9" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-lg sm:text-xl font-medium bg-slate-50 hover:bg-slate-200/70 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 border border-slate-200/60 dark:border-slate-700/50">9</button>
+                <button type="button" data-action="operator" data-value="×" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-xl font-semibold bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-500/25 dark:hover:bg-indigo-500/35 text-indigo-700 dark:text-indigo-300">×</button>
+
+                <!-- Row 3 -->
+                <button type="button" data-action="input" data-value="4" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-lg sm:text-xl font-medium bg-slate-50 hover:bg-slate-200/70 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 border border-slate-200/60 dark:border-slate-700/50">4</button>
+                <button type="button" data-action="input" data-value="5" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-lg sm:text-xl font-medium bg-slate-50 hover:bg-slate-200/70 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 border border-slate-200/60 dark:border-slate-700/50">5</button>
+                <button type="button" data-action="input" data-value="6" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-lg sm:text-xl font-medium bg-slate-50 hover:bg-slate-200/70 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 border border-slate-200/60 dark:border-slate-700/50">6</button>
+                <button type="button" data-action="operator" data-value="-" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-xl font-semibold bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-500/25 dark:hover:bg-indigo-500/35 text-indigo-700 dark:text-indigo-300">−</button>
+
+                <!-- Row 4 -->
+                <button type="button" data-action="input" data-value="1" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-lg sm:text-xl font-medium bg-slate-50 hover:bg-slate-200/70 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 border border-slate-200/60 dark:border-slate-700/50">1</button>
+                <button type="button" data-action="input" data-value="2" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-lg sm:text-xl font-medium bg-slate-50 hover:bg-slate-200/70 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 border border-slate-200/60 dark:border-slate-700/50">2</button>
+                <button type="button" data-action="input" data-value="3" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-lg sm:text-xl font-medium bg-slate-50 hover:bg-slate-200/70 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 border border-slate-200/60 dark:border-slate-700/50">3</button>
+                <button type="button" data-action="operator" data-value="+" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-xl font-semibold bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-500/25 dark:hover:bg-indigo-500/35 text-indigo-700 dark:text-indigo-300">+</button>
+
+                <!-- Row 5 -->
+                <button type="button" data-action="negate" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-lg sm:text-xl font-medium bg-slate-50 hover:bg-slate-200/70 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 border border-slate-200/60 dark:border-slate-700/50">±</button>
+                <button type="button" data-action="input" data-value="0" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-lg sm:text-xl font-medium bg-slate-50 hover:bg-slate-200/70 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 border border-slate-200/60 dark:border-slate-700/50">0</button>
+                <button type="button" data-action="decimal" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-lg sm:text-xl font-bold bg-slate-50 hover:bg-slate-200/70 dark:bg-slate-800/60 dark:hover:bg-slate-700/80 border border-slate-200/60 dark:border-slate-700/50">.</button>
+                <button type="button" data-action="equals" class="calc-btn py-3.5 sm:py-4 rounded-2xl text-xl font-bold bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white shadow-lg shadow-indigo-500/30">=</button>
+            </div>
+
+            <!-- Send to Telegram / Clipboard Fallback Action -->
+            <button id="send-telegram-btn" type="button"
+                class="w-full py-3 px-4 rounded-2xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 transition-colors cursor-pointer flex items-center justify-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+                <span id="send-telegram-label">Send to Telegram</span>
+            </button>
+
+            <!-- Keyboard Shortcut Hint -->
+            <p class="text-[11px] text-center text-slate-400 dark:text-slate-500 hidden sm:block">
+                Keyboard: <kbd class="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">0-9</kbd>
+                <kbd class="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">+ - * /</kbd>
+                <kbd class="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">Enter</kbd>
+                <kbd class="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">Backspace</kbd>
+                <kbd class="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">Esc</kbd>
+            </p>
+        </section>
+
+        <!-- Right / History Sidebar Panel -->
+        <aside class="w-full lg:w-80 border-t lg:border-t-0 lg:border-l border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-4 sm:p-5 flex flex-col max-h-64 lg:max-h-none">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+                    History
+                </h2>
+                <button id="clear-history-btn" type="button"
+                    class="text-xs font-medium text-rose-500 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-300 px-2 py-1 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer">
+                    Clear All
+                </button>
+            </div>
+
+            <!-- History List Container -->
+            <div id="history-list" class="flex-1 overflow-y-auto history-scroll flex flex-col gap-2 pr-1">
+                <div id="history-empty" class="flex-1 flex flex-col items-center justify-center text-center py-6 text-slate-400 dark:text-slate-500">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 mb-2 opacity-40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    <p class="text-xs">No calculations yet.</p>
+                    <p class="text-[11px] opacity-75">Results will appear here.</p>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <script>
+        /**
+         * CalcFlow Mini App
+         * Responsive web calculator with Telegram WebApp SDK integration,
+         * safe math evaluation matching bot conventions, history, and keyboard support.
+         */
+        (() => {
+            // --- State ---
+            let expression = '';
+            let lastExpression = '';
+            let lastResultPayload = null;
+            let justEvaluated = false;
+            let isScientific = false;
+            let isDegrees = true;
+            let history = [];
+
+            try {
+                history = JSON.parse(localStorage.getItem('calcflow_history') || '[]');
+                if (!Array.isArray(history)) history = [];
+            } catch (_) {
+                history = [];
+            }
+
+            // --- DOM Elements ---
+            const mainDisplay = document.getElementById('main-display');
+            const exprDisplay = document.getElementById('expression-display');
+            const statusBadge = document.getElementById('status-badge');
+            const tgEnvBadge = document.getElementById('tg-env-badge');
+            const sciToggle = document.getElementById('sci-toggle');
+            const angleToggle = document.getElementById('angle-toggle');
+            const modeIndicator = document.getElementById('mode-indicator');
+            const sciPanel = document.getElementById('scientific-panel');
+            const themeToggle = document.getElementById('theme-toggle');
+            const historyList = document.getElementById('history-list');
+            const historyEmpty = document.getElementById('history-empty');
+            const clearHistoryBtn = document.getElementById('clear-history-btn');
+            const sendTelegramBtn = document.getElementById('send-telegram-btn');
+            const sendTelegramLabel = document.getElementById('send-telegram-label');
+
+            // --- Telegram WebApp Initialization ---
+            const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+            const isInTelegram = Boolean(tg && tg.platform && tg.platform !== 'unknown');
+            // sendData() works only when opened from a reply-keyboard button;
+            // in that launch mode initData is empty.
+            const canSendData = isInTelegram && !tg.initData;
+            const supports = (v) => isInTelegram && tg.isVersionAtLeast(v);
+
+            function readStorage(key) {
+                try { return localStorage.getItem(key); } catch (_) { return null; }
+            }
+
+            function writeStorage(key, val) {
+                try { localStorage.setItem(key, val); } catch (_) { /* ignore */ }
+            }
+
+            function haptic(type) {
+                if (!supports('6.1')) return;
+                if (type === 'success' || type === 'error') tg.HapticFeedback.notificationOccurred(type);
+                else tg.HapticFeedback.impactOccurred('light');
+            }
+
+            function applyTheme(mode) {
+                document.documentElement.classList.toggle('dark', mode !== 'light');
+                if (supports('6.1')) {
+                    const color = mode === 'light' ? '#f1f5f9' : '#020617';
+                    tg.setHeaderColor(supports('6.9') ? color : 'bg_color');
+                    tg.setBackgroundColor(color);
+                }
+            }
+
+            function initTelegramWebApp() {
+                const savedTheme = readStorage('calcflow_theme');
+                applyTheme(savedTheme || (isInTelegram && tg.colorScheme) || 'dark');
+
+                if (!isInTelegram) {
+                    tgEnvBadge.textContent = 'Browser';
+                    sendTelegramLabel.textContent = 'Copy Result';
+                    return;
+                }
+
+                document.body.classList.add('tg');
+                tg.ready();
+                tg.expand();
+                if (supports('7.7')) tg.disableVerticalSwipes();
+                tg.onEvent('themeChanged', () => {
+                    if (!readStorage('calcflow_theme')) applyTheme(tg.colorScheme);
+                });
+
+                tgEnvBadge.textContent = 'Telegram Mini App';
+                tgEnvBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300';
+
+                if (canSendData) {
+                    // Native Telegram button replaces the in-page one
+                    sendTelegramBtn.classList.add('hidden');
+                    tg.MainButton.setText('Chatga yuborish');
+                    tg.MainButton.onClick(sendResultToTelegram);
+                    tg.MainButton.show();
+                } else {
+                    sendTelegramLabel.textContent = 'Copy Result';
+                }
+            }
+
+            function copyText(text) {
+                const done = () => { showStatus(`Copied: ${text}`, 'success'); haptic('success'); };
+                const fallback = () => {
+                    const t = document.createElement('textarea');
+                    t.value = text;
+                    t.setAttribute('readonly', '');
+                    t.style.position = 'fixed';
+                    t.style.opacity = '0';
+                    document.body.appendChild(t);
+                    t.select();
+                    const ok = document.execCommand('copy');
+                    t.remove();
+                    if (ok) done(); else showStatus('Clipboard copy is unavailable.', 'error');
+                };
+                if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, fallback);
+                else fallback();
+            }
+
+            function sendResultToTelegram() {
+                if (!lastResultPayload) {
+                    showStatus('Avval hisoblang (=).', 'error');
+                    haptic('error');
+                    return;
+                }
+                const { expression: exprText, result: resultText } = lastResultPayload;
+                const formatted = `${exprText} = ${resultText}`;
+
+                if (canSendData) {
+                    try {
+                        // Telegram closes the Mini App after this call
+                        tg.sendData(JSON.stringify({
+                            expression: exprText,
+                            result: resultText,
+                            angleMode: isDegrees ? 'DEG' : 'RAD'
+                        }));
+                        return;
+                    } catch (err) {
+                        console.warn('sendData failed:', err);
+                    }
+                }
+                copyText(formatted);
+            }
+
+            sendTelegramBtn.addEventListener('click', sendResultToTelegram);
+
+            // --- Theme Toggle ---
+            themeToggle.addEventListener('click', () => {
+                const mode = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+                applyTheme(mode);
+                writeStorage('calcflow_theme', mode);
+            });
+
+            // --- Scientific & Angle Toggles ---
+            sciToggle.addEventListener('click', () => {
+                isScientific = !isScientific;
+                sciPanel.classList.toggle('hidden', !isScientific);
+                angleToggle.classList.toggle('hidden', !isScientific);
+                sciToggle.classList.toggle('bg-indigo-600', isScientific);
+                sciToggle.classList.toggle('text-white', isScientific);
+                sciToggle.classList.toggle('hover:bg-indigo-500', isScientific);
+                modeIndicator.textContent = isScientific ? 'Scientific Mode' : 'Standard Mode';
+            });
+
+            angleToggle.addEventListener('click', () => {
+                isDegrees = !isDegrees;
+                angleToggle.textContent = isDegrees ? 'DEG' : 'RAD';
+            });
+
+            // --- Math Helpers (safe parser, no eval) ---
+            const INVALID = 'Error: Invalid expression';
+
+            function factorial(n) {
+                if (n < 0 || !Number.isInteger(n)) throw new Error(INVALID);
+                if (n > 170) throw new Error('Error: Number too large');
+                let res = 1;
+                for (let i = 2; i <= n; i++) res *= i;
+                return res;
+            }
+
+            function formatResult(num) {
+                if (Number.isNaN(num)) throw new Error(INVALID);
+                if (!Number.isFinite(num)) throw new Error('Error: Number too large');
+                const cleaned = parseFloat(num.toPrecision(12));
+                const abs = Math.abs(cleaned);
+                if (abs >= 1e12 || (abs > 0 && abs < 1e-9)) {
+                    return cleaned.toExponential(6).replace(/\.?0+e/, 'e');
+                }
+                return String(cleaned);
+            }
+
+            function evaluateExpression(rawExpr) {
+                if (!rawExpr || !rawExpr.trim()) return '0';
+
+                const src = rawExpr.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/\s+/g, '');
+                // Numbers (incl. 1.5e+12), names, single-char operators
+                const tokens = src.match(/(\d+\.?\d*|\.\d+)(e[+-]\d+)?|sin|cos|tan|log|ln|sqrt|abs|pi|./g) || [];
+                let pos = 0;
+
+                const peek = () => tokens[pos];
+                const take = () => tokens[pos++];
+                const trim = (r) => (Math.abs(r) < 1e-12 ? 0 : r);
+                const toRad = (x) => (isDegrees ? (x * Math.PI) / 180 : x);
+                const functions = {
+                    sin: (x) => trim(Math.sin(toRad(x))),
+                    cos: (x) => trim(Math.cos(toRad(x))),
+                    tan: (x) => {
+                        if (Math.abs(Math.cos(toRad(x))) < 1e-12) throw new Error(INVALID);
+                        return trim(Math.tan(toRad(x)));
+                    },
+                    log: Math.log10,
+                    ln: Math.log,
+                    sqrt: Math.sqrt,
+                    abs: Math.abs
+                };
+                const startsValue = (t) =>
+                    t !== undefined && (/^[\d.]/.test(t) || t in functions || ['(', 'π', 'pi', 'e'].includes(t));
+
+                // Closing parentheses may be omitted at the end
+                function closeParen() {
+                    if (peek() === ')') take();
+                    else if (peek() !== undefined) throw new Error(INVALID);
+                }
+
+                function sum() {
+                    let v = product();
+                    while (peek() === '+' || peek() === '-') {
+                        v = take() === '+' ? v + product() : v - product();
+                    }
+                    return v;
+                }
+
+                function product() {
+                    let v = unary();
+                    while (peek() === '*' || peek() === '/' || startsValue(peek())) {
+                        const op = startsValue(peek()) ? '*' : take(); // implicit: 2π, 3(4)
+                        const r = unary();
+                        if (op === '/') {
+                            if (r === 0) throw new Error('Error: Division by zero');
+                            v /= r;
+                        } else {
+                            v *= r;
+                        }
+                    }
+                    return v;
+                }
+
+                function unary() {
+                    if (peek() === '-') { take(); return -unary(); }
+                    if (peek() === '+') { take(); return unary(); }
+                    return power();
+                }
+
+                function power() {
+                    const base = postfix();
+                    if (peek() !== '^') return base;
+                    take();
+                    return Math.pow(base, unary()); // right associative
+                }
+
+                function postfix() {
+                    let v = primary();
+                    while (peek() === '!') { take(); v = factorial(v); }
+                    return v;
+                }
+
+                function primary() {
+                    const t = take();
+                    if (t === undefined) throw new Error(INVALID);
+                    if (/^(\d|\.\d)/.test(t)) return Number(t);
+                    if (t === 'π' || t === 'pi') return Math.PI;
+                    if (t === 'e') return Math.E;
+                    if (t === '(') { const v = sum(); closeParen(); return v; }
+                    if (Object.prototype.hasOwnProperty.call(functions, t) && take() === '(') {
+                        const v = sum();
+                        closeParen();
+                        return functions[t](v);
+                    }
+                    throw new Error(INVALID);
+                }
+
+                const result = sum();
+                if (pos < tokens.length) throw new Error(INVALID);
+                return formatResult(result);
+            }
+
+            // --- Display & Status Helpers ---
+            function showStatus(msg, type = 'error') {
+                statusBadge.textContent = msg;
+                statusBadge.className = `text-xs font-medium mt-1.5 ${
+                    type === 'success'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-500 dark:text-rose-400'
+                }`;
+                statusBadge.classList.remove('hidden');
+            }
+
+            function clearStatus() {
+                statusBadge.textContent = '';
+                statusBadge.classList.add('hidden');
+            }
+
+            function updateDisplay() {
+                exprDisplay.textContent = lastExpression;
+                mainDisplay.textContent = expression || '0';
+                mainDisplay.scrollLeft = mainDisplay.scrollWidth;
+            }
+
+            // --- History Management ---
+            // CloudStorage keeps history across devices (limit: 4096 chars per key)
+            const hasCloud = supports('6.9');
+
+            function saveHistory() {
+                writeStorage('calcflow_history', JSON.stringify(history));
+                if (!hasCloud) return;
+                const copy = history.slice();
+                while (JSON.stringify(copy).length > 4096) copy.pop();
+                tg.CloudStorage.setItem('history', JSON.stringify(copy));
+            }
+
+            function loadCloudHistory() {
+                if (!hasCloud) return;
+                tg.CloudStorage.getItem('history', (err, value) => {
+                    if (err || !value) return;
+                    try {
+                        const saved = JSON.parse(value);
+                        if (Array.isArray(saved)) {
+                            history = saved;
+                            renderHistory();
+                        }
+                    } catch (_) { /* corrupted value: keep local */ }
+                });
+            }
+
+            function renderHistory() {
+                Array.from(historyList.querySelectorAll('.history-item')).forEach(el => el.remove());
+
+                if (history.length === 0) {
+                    historyEmpty.classList.remove('hidden');
+                    return;
+                }
+                historyEmpty.classList.add('hidden');
+
+                history.forEach((item) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'history-item w-full text-right p-2.5 rounded-xl bg-white dark:bg-slate-800/70 hover:bg-indigo-50 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-700/60 transition-colors cursor-pointer group';
+                    const top = document.createElement('div');
+                    top.className = 'text-xs font-mono text-slate-500 dark:text-slate-400 truncate group-hover:text-indigo-500 dark:group-hover:text-indigo-300';
+                    top.textContent = `${item.expr} =`;
+                    const bottom = document.createElement('div');
+                    bottom.className = 'text-base font-mono font-semibold text-slate-800 dark:text-slate-100 truncate';
+                    bottom.textContent = item.result;
+                    btn.append(top, bottom);
+                    btn.addEventListener('click', () => {
+                        expression = item.result;
+                        lastExpression = `${item.expr} =`;
+                        lastResultPayload = { expression: item.expr, result: item.result };
+                        justEvaluated = true;
+                        clearStatus();
+                        updateDisplay();
+                    });
+                    historyList.appendChild(btn);
+                });
+            }
+
+            clearHistoryBtn.addEventListener('click', () => {
+                history = [];
+                saveHistory();
+                renderHistory();
+            });
+
+            // --- Core Calculator Actions ---
+            function handleAction(action, value) {
+                clearStatus();
+
+                switch (action) {
+                    case 'clear':
+                        expression = '';
+                        lastExpression = '';
+                        lastResultPayload = null;
+                        justEvaluated = false;
+                        break;
+
+                    case 'backspace':
+                        if (justEvaluated) {
+                            expression = '';
+                            lastExpression = '';
+                            justEvaluated = false;
+                        } else {
+                            const funcMatch = expression.match(/(sin|cos|tan|log|ln|sqrt|abs)\($/);
+                            if (funcMatch) {
+                                expression = expression.slice(0, -funcMatch[0].length);
+                            } else {
+                                expression = expression.slice(0, -1);
+                            }
+                        }
+                        break;
+
+                    case 'input':
+                    case 'const':
+                    case 'func':
+                        if (justEvaluated) {
+                            expression = '';
+                            lastExpression = '';
+                            justEvaluated = false;
+                        }
+                        expression += value;
+                        break;
+
+                    case 'operator': {
+                        justEvaluated = false;
+                        if (!expression && value !== '-') return;
+                        const lastChar = expression.slice(-1);
+                        if (['+', '-', '×', '÷', '^'].includes(lastChar)) {
+                            expression = expression.slice(0, -1) + value;
+                        } else {
+                            expression += value;
+                        }
+                        break;
+                    }
+
+                    case 'decimal': {
+                        if (justEvaluated) {
+                            expression = '0.';
+                            lastExpression = '';
+                            justEvaluated = false;
+                            break;
+                        }
+                        const parts = expression.split(/[\+\-×÷\^\(\)]/);
+                        const currentPart = parts[parts.length - 1];
+                        if (!currentPart.includes('.')) {
+                            expression += currentPart === '' ? '0.' : '.';
+                        }
+                        break;
+                    }
+
+                    case 'negate':
+                        if (!expression) {
+                            expression = '-';
+                        } else if (expression.startsWith('-')) {
+                            expression = expression.slice(1);
+                        } else {
+                            expression = `-(${expression})`;
+                        }
+                        justEvaluated = false;
+                        break;
+
+                    case 'percent':
+                        if (!expression) return;
+                        try {
+                            const val = parseFloat(evaluateExpression(expression)) / 100;
+                            const formatted = formatResult(val);
+                            lastExpression = `${expression}% =`;
+                            lastResultPayload = { expression: `${expression}%`, result: formatted };
+                            expression = formatted;
+                            justEvaluated = true;
+                        } catch (err) {
+                            showStatus(err.message || INVALID, 'error');
+                            haptic('error');
+                        }
+                        break;
+
+                    case 'square':
+                        if (!expression) return;
+                        expression = `(${expression})^2`;
+                        justEvaluated = false;
+                        break;
+
+                    case 'reciprocal':
+                        if (!expression) return;
+                        expression = `1÷(${expression})`;
+                        justEvaluated = false;
+                        break;
+
+                    case 'equals':
+                        if (!expression) return;
+                        try {
+                            const currentExpr = expression;
+                            const result = evaluateExpression(currentExpr);
+                            lastExpression = `${currentExpr} =`;
+                            lastResultPayload = { expression: currentExpr, result };
+                            expression = result;
+                            justEvaluated = true;
+
+                            history.unshift({ expr: currentExpr, result });
+                            if (history.length > 30) history.pop();
+                            saveHistory();
+                            renderHistory();
+                        } catch (err) {
+                            showStatus(err.message || INVALID, 'error');
+                            haptic('error');
+                        }
+                        break;
+                }
+
+                updateDisplay();
+            }
+
+            // --- Bind Keypad Clicks ---
+            document.querySelectorAll('.calc-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    haptic('light');
+                    handleAction(btn.dataset.action, btn.dataset.value);
+                });
+            });
+
+            // --- Keyboard Support ---
+            document.addEventListener('keydown', (e) => {
+                if (e.ctrlKey || e.metaKey) return;
+
+                const key = e.key;
+                if (/^[0-9]$/.test(key)) {
+                    handleAction('input', key);
+                } else if (key === '.') {
+                    handleAction('decimal');
+                } else if (key === '+') {
+                    handleAction('operator', '+');
+                } else if (key === '-') {
+                    handleAction('operator', '-');
+                } else if (key === '*') {
+                    handleAction('operator', '×');
+                } else if (key === '/') {
+                    e.preventDefault();
+                    handleAction('operator', '÷');
+                } else if (key === '^') {
+                    handleAction('input', '^');
+                } else if (key === '(' || key === ')') {
+                    handleAction('input', key);
+                } else if (key === '!') {
+                    handleAction('input', '!');
+                } else if (key === '%') {
+                    handleAction('percent');
+                } else if (key === 'Enter' || key === '=') {
+                    e.preventDefault();
+                    handleAction('equals');
+                } else if (key === 'Backspace') {
+                    handleAction('backspace');
+                } else if (key === 'Escape') {
+                    handleAction('clear');
+                }
+            });
+
+            // --- Boot ---
+            initTelegramWebApp();
+            renderHistory();
+            loadCloudHistory();
+            updateDisplay();
+        })();
+    </script>
+</body>
+</html>
